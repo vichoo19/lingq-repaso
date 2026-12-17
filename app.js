@@ -569,6 +569,10 @@ function renderProgress() {
       <div class="lvl-track"><div style="width:${(n / maxCount) * 100}%;background:${color}"></div></div>
       <strong>${n}</strong></div>`;
   const hours = (s) => (s / 3600).toFixed(1);
+  const goalMin = pr.goals?.daily_minutes_goal || 35;
+  // The pack is a snapshot: its "today" only counts if it is from today
+  const readMin = pr.today?.date === localDay(new Date()) ? Math.floor((pr.today.reading_seconds || 0) / 60) : 0;
+  const daysMet = (pr.history || []).filter((h) => (h.reading_seconds || 0) >= goalMin * 60).length;
 
   el.innerHTML = `
     <div class="panel cefr">
@@ -581,7 +585,7 @@ function renderProgress() {
       <div class="kpi"><div class="sub">Conocidas</div><div class="kpi-v" style="color:#4ade80">${known}</div></div>
       <div class="kpi"><div class="sub">LingQs</div><div class="kpi-v" style="color:#facc15">${lingqs}</div></div>
       <div class="kpi"><div class="sub">Racha</div><div class="kpi-v">🔥 ${pr.streak_days || 0}</div></div>
-      <div class="kpi"><div class="sub">Palabras leídas</div><div class="kpi-v">${pr.totals?.total_words_read || 0}</div></div>
+      <div class="kpi"><div class="sub">Lectura hoy (PC)</div><div class="kpi-v"${readMin >= goalMin ? ' style="color:#4ade80"' : ""}>${readMin}<span class="kpi-of"> / ${goalMin} min</span></div></div>
     </div>
     <div class="panel">
       <h3>En este iPhone</h3>
@@ -599,6 +603,7 @@ function renderProgress() {
     </div>
     <div class="panel">
       <h3>Totales (desde el PC)</h3>
+      <div class="row"><span>Días con la sesión de ${goalMin} min (últimos 30)</span><strong>${daysMet}</strong></div>
       <div class="row"><span>Tiempo leyendo</span><strong>${hours(pr.totals?.total_reading_seconds || 0)} h</strong></div>
       <div class="row"><span>Tiempo escuchando</span><strong>${hours(pr.totals?.total_listening_seconds || 0)} h</strong></div>
       <div class="row"><span>Repasos totales</span><strong>${(pr.totals?.total_reviews || 0) + state.reviews.length}</strong></div>
