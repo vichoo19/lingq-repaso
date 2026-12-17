@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="LingQ Repaso" />
+  <meta name="theme-color" content="#161616" />
+  <title>LingQ Repaso</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icon-180.png" />
+  <link rel="icon" type="image/png" href="icon-180.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="badge">LQ</span> Repaso</div>
+    <button id="btn-settings" class="icon-btn" aria-label="Ajustes">⚙︎</button>
+  </header>
+
+  <!-- Sync bar: load the pack from Drive / save results to Drive -->
+  <section class="sync-card">
+    <div id="pack-info" class="pack-info">Sin paquete cargado</div>
+    <div class="sync-actions">
+      <label class="btn">
+        Cargar paquete
+        <input id="input-pack" type="file" class="hidden" />
+      </label>
+      <button id="btn-save" class="btn btn-primary">
+        Guardar resultados <span id="pending-badge" class="count hidden">0</span>
+      </button>
+    </div>
+    <div id="sync-note" class="sync-note"></div>
+  </section>
+
+  <nav class="tabs">
+    <button class="tab active" data-view="study">Estudio</button>
+    <button class="tab" data-view="progress">Progreso</button>
+  </nav>
+
+  <main>
+    <section id="view-study" class="view active">
+      <div id="study-setup" class="panel">
+        <label class="field">
+          <span>Modo</span>
+          <select id="sel-mode">
+            <option value="flashcard">Tarjetas (SRS)</option>
+            <option value="choice">Opción múltiple</option>
+            <option value="dictation">Dictado</option>
+            <option value="cloze">Completar oración</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Palabras</span>
+          <select id="sel-scope">
+            <option value="due">Pendientes de hoy</option>
+            <option value="hard">Difíciles (nivel 1–2)</option>
+            <option value="all">Todas las LingQs</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Libro</span>
+          <select id="sel-book"><option value="">Todos los libros</option></select>
+        </label>
+        <button id="btn-start" class="btn btn-primary btn-block">Iniciar sesión</button>
+        <div id="study-hint" class="hint"></div>
+      </div>
+      <div id="arena" class="panel hidden"></div>
+    </section>
+
+    <section id="view-progress" class="view">
+      <div id="progress" class="progress-wrap"></div>
+    </section>
+  </main>
+
+  <!-- Settings sheet -->
+  <div id="settings" class="sheet-backdrop hidden">
+    <div class="sheet">
+      <h3>Ajustes</h3>
+      <label class="field">
+        <span>Voz (incluida en el iPhone)</span>
+        <select id="sel-voice"></select>
+      </label>
+      <label class="field">
+        <span>Velocidad</span>
+        <select id="sel-rate">
+          <option value="0.8">Lenta</option>
+          <option value="0.9">Algo lenta</option>
+          <option value="1" selected>Normal</option>
+          <option value="1.1">Rápida</option>
+        </select>
+      </label>
+      <button id="btn-test-voice" class="btn btn-block">Probar voz</button>
+      <p class="hint">
+        Para voces de mejor calidad: Ajustes del iPhone → Accesibilidad → Contenido leído → Voces → Inglés,
+        y descarga una voz "Mejorada" o "Premium". Después vuelve a abrir esta app.
+      </p>
+      <button id="btn-close-settings" class="btn btn-primary btn-block">Listo</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
