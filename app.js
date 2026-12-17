@@ -263,7 +263,8 @@ async function saveResults() {
 
   try {
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: name });
+      // Files only: a title makes iOS "Save to Files" also write a stray "<name>.txt"
+      await navigator.share({ files: [file] });
     } else {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
