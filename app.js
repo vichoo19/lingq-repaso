@@ -1,7 +1,8 @@
 /* LingQ Repaso — phone study app.
  * Loads a study pack exported by the PC app (paquete_repaso.json, via Google Drive),
  * runs the same SM-2 reviews locally and saves the results as a file for the PC to import.
- * Everything is stored in this browser (localStorage); there is no server.
+ * Everything is stored in this browser (localStorage; word audio in IndexedDB); there is no server.
+ * Word audio comes from the PC (same neural voice as the reader), the iPhone voice is only a fallback.
  */
 "use strict";
 
@@ -19,7 +20,7 @@ const state = {
   reviews: [],
   sessions: [],
   savedIds: new Set(),
-  settings: { voice: "", rate: 1 },
+  settings: { voice: "", rate: 1, pcVoice: true },
   study: null,
 };
 
@@ -293,6 +294,98 @@ async function saveResults() {
 
 let voices = [];
 
+// ---------------------------------------------------------------- PC word audio (IndexedDB)
+
+const AUDIO_DB = "lq_audio";
+const audioUrls = new Map(); // word -> blob: URL
+let audioVoice = "";
+
+function openAudioDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(AUDIO_DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("words");
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function idbDone(tx) {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = resolve;
+    tx.onerror = tx.onabort = () => reject(tx.error);
+  });
+}
+
+function setAudioUrls(entries) {
+  audioUrls.forEach((u) => URL.revokeObjectURL(u));
+  audioUrls.clear();
+  for (const [word, blob] of entries) {
+    if (blob instanceof Blob) audioUrls.set(word, URL.createObjectURL(blob));
+  }
+}
+
+async function loadAudio() {
+  try {
+    const db = await openAudioDb();
+    const tx = db.transaction("words");
+    const store = tx.objectStore("words");
+    const keysReq = store.getAllKeys();
+    const valsReq = store.getAll();
+    await idbDone(tx);
+    const keys = keysReq.result;
+    const vals = valsReq.result;
+    audioVoice = state.settings.audioVoice || "";
+    setAudioUrls(keys.map((k, i) => [k, vals[i]]));
+  } catch {
+    // no IndexedDB (private mode): the iPhone voice is used
+  }
+}
+
+// Replace the stored audio with the pack's {word: base64 mp3}
+async function storeAudio(audio, voice) {
+  const entries = Object.entries(audio).map(([word, b64]) => {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return [word, new Blob([bytes], { type: "audio/mpeg" })];
+  });
+  const db = await openAudioDb();
+  const tx = db.transaction("words", "readwrite");
+  const store = tx.objectStore("words");
+  store.clear();
+  entries.forEach(([word, blob]) => store.put(blob, word));
+  await idbDone(tx);
+  setAudioUrls(entries);
+  audioVoice = voice || "";
+  state.settings.audioVoice = audioVoice;
+  saveJSON(LS.settings, state.settings);
+}
+
+// One element for every clip: once a tap has played it, iOS lets it play again later
+// (e.g. the next card after a timeout)
+const player = new Audio();
+player.preload = "auto";
+
+function playPcAudio(key) {
+  const url = state.settings.pcVoice !== false && audioUrls.get(key);
+  if (!url) return false;
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  player.pause();
+  player.src = url;
+  const rate = Number(state.settings.rate) || 1;
+  player.defaultPlaybackRate = rate;
+  player.playbackRate = rate;
+  player.preservesPitch = true;
+  player.play().catch(() => {});
+  return true;
+}
+
+function pcVoiceName() {
+  // "en-US-AriaNeural" -> "Aria (en-US)"
+  const m = /^([a-z]{2}-[A-Z]{2})-(.+?)(Multilingual)?Neural$/.exec(audioVoice || "");
+  return m ? `${m[2]} (${m[1]})` : audioVoice;
+}
+
 function voiceScore(v) {
   const id = `${v.name} ${v.voiceURI}`.toLowerCase();
   let s = 0;
@@ -316,7 +409,8 @@ function loadVoices() {
   }
 }
 
-function speak(text) {
+function speak(text, key) {
+  if (key && playPcAudio(key)) return;
   if (!("speechSynthesis" in window) || !text) return;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
@@ -424,9 +518,7 @@ function renderCard() {
         ${card.notes ? `<div class="sub">📝 ${escapeHtml(card.notes)}</div>` : ""}
         <div class="grades">
           <button class="btn g0" data-g="0">Otra vez</button>
-          <button class="btn g1" data-g="1">Difícil</button>
           <button class="btn g2" data-g="2">Bien</button>
-          <button class="btn g3" data-g="3">Fácil</button>
         </div>`;
       $("reveal").querySelectorAll("[data-g]").forEach((b) => {
         b.onclick = () => {
@@ -489,7 +581,7 @@ function renderCard() {
       $("feedback").innerHTML = ok
         ? `<span class="ok">✓ ¡Correcto! "${escapeHtml(word)}"</span>`
         : `<span class="bad">✕ Era "${escapeHtml(word)}"</span>`;
-      if (isCloze) speak(word);
+      if (isCloze) speak(word, card.word);
       recordReview(card, ok ? 2 : 0);
       next(1400);
     };
@@ -498,9 +590,9 @@ function renderCard() {
   }
 
   const say = $("btn-say");
-  if (say) say.onclick = () => speak(word);
+  if (say) say.onclick = () => speak(word, card.word);
   $("btn-quit").onclick = () => finishStudy();
-  if (st.mode !== "cloze") speak(word);
+  if (st.mode !== "cloze") speak(word, card.word);
 }
 
 function finishStudy() {
@@ -628,9 +720,19 @@ function bind() {
     if (!file) return;
     try {
       const pack = JSON.parse(await file.text());
+      // The audio is large: it goes to IndexedDB, not with the pack in localStorage
+      const audio = pack.audio;
+      delete pack.audio;
       if (applyNewPack(pack)) {
         renderHeader();
         renderProgress();
+        if (audio && Object.keys(audio).length) {
+          try {
+            await storeAudio(audio, pack.audio_voice);
+          } catch {
+            toast("No se pudo guardar el audio; se usará la voz del iPhone.");
+          }
+        }
       }
     } catch (err) {
       toast(err.message || "No se pudo leer el archivo.");
@@ -642,18 +744,27 @@ function bind() {
 
   $("btn-settings").onclick = () => {
     loadVoices();
+    $("chk-pc-voice").checked = state.settings.pcVoice !== false;
+    $("pc-voice-info").textContent = audioUrls.size
+      ? `${audioUrls.size} palabras con audio${audioVoice ? ` · voz ${pcVoiceName()}` : ""}.`
+      : "Aún no hay audio: carga un paquete nuevo desde el PC.";
     $("sel-rate").value = String(state.settings.rate);
     $("settings").classList.remove("hidden");
   };
   $("btn-close-settings").onclick = () => {
     state.settings.voice = $("sel-voice").value;
     state.settings.rate = Number($("sel-rate").value) || 1;
+    state.settings.pcVoice = $("chk-pc-voice").checked;
     saveJSON(LS.settings, state.settings);
     $("settings").classList.add("hidden");
   };
   $("btn-test-voice").onclick = () => {
     state.settings.voice = $("sel-voice").value;
     state.settings.rate = Number($("sel-rate").value) || 1;
+    state.settings.pcVoice = $("chk-pc-voice").checked;
+    // With the PC voice, play a word from the pack (that is what you will hear while studying)
+    const sample = [...state.cards.values()].find((c) => audioUrls.has(c.word));
+    if (sample && playPcAudio(sample.word)) return;
     speak("Hello! This is how your study words will sound.");
   };
 
@@ -664,6 +775,7 @@ function bind() {
 }
 
 loadState();
+loadAudio();
 bind();
 renderHeader();
 renderProgress();

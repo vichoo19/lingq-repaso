@@ -79,8 +79,13 @@
   <div id="settings" class="sheet-backdrop hidden">
     <div class="sheet">
       <h3>Ajustes</h3>
+      <label class="check">
+        <input id="chk-pc-voice" type="checkbox" checked />
+        <span>Usar la voz del PC (audio natural incluido en el paquete)</span>
+      </label>
+      <p id="pc-voice-info" class="hint"></p>
       <label class="field">
-        <span>Voz (incluida en el iPhone)</span>
+        <span>Voz del iPhone (solo para palabras sin audio)</span>
         <select id="sel-voice"></select>
       </label>
       <label class="field">
@@ -94,7 +99,7 @@
       </label>
       <button id="btn-test-voice" class="btn btn-block">Probar voz</button>
       <p class="hint">
-        Para voces de mejor calidad: Ajustes del iPhone → Accesibilidad → Contenido leído → Voces → Inglés,
+        Si usas la voz del iPhone, para mejor calidad: Ajustes del iPhone → Accesibilidad → Contenido leído → Voces → Inglés,
         y descarga una voz "Mejorada" o "Premium". Después vuelve a abrir esta app.
       </p>
       <button id="btn-close-settings" class="btn btn-primary btn-block">Listo</button>
